@@ -1,0 +1,6 @@
+{
+  "name": "AeroDrop",
+  "description": "Partage de fichiers ultra-rapide par Wi-Fi et point d'accès entre Android, iOS et PC sans données mobiles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
