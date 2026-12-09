@@ -38,9 +38,6 @@ jobs:
         run: npm test
 
       - name: Compiler le frontend Vite pour /aerodrop/
-        env:
-          VITE_API_URL: ${{ vars.VITE_API_URL || secrets.VITE_API_URL }}
-          VITE_WS_URL: ${{ vars.VITE_WS_URL || secrets.VITE_WS_URL }}
         run: npm run build
 
       - name: Configurer GitHub Pages

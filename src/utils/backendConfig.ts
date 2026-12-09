@@ -1,4 +1,5 @@
-export type BackendStatus = 'connecting' | 'online' | 'unavailable' | 'unconfigured';
+export type BackendStatus = 'connecting' | 'online' | 'unavailable';
+export type SignalingMode = 'local-ws' | 'p2p-cloud';
 
 const STATIC_PAGES_HOST_SUFFIXES = [
   '.github.io',
@@ -7,6 +8,8 @@ const STATIC_PAGES_HOST_SUFFIXES = [
   '.vercel.app',
   '.gitlab.io',
 ];
+
+const PEERJS_ID_PREFIX = 'aerodrop-';
 
 export function normalizeBasePath(basePath?: string): string {
   const raw = (basePath || '/').trim();
@@ -21,78 +24,17 @@ export function isStaticPagesHost(hostname: string): boolean {
   return STATIC_PAGES_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
-function normalizeHttpOrigin(raw?: string): string | null {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    const cleanPath = parsed.pathname.replace(/\/+$/, '');
-    return `${parsed.origin}${cleanPath}`;
-  } catch {
-    return null;
+export function resolveInitialSignalingMode(hostname?: string): SignalingMode {
+  if (hostname && isStaticPagesHost(hostname)) {
+    return 'p2p-cloud';
   }
+  return 'local-ws';
 }
 
-export function resolveApiBaseUrl(options: {
-  envApiUrl?: string;
-  hostname?: string;
-}): string | null {
-  const explicit = normalizeHttpOrigin(options.envApiUrl);
-  if (explicit) return explicit;
-
-  if (options.hostname && isStaticPagesHost(options.hostname)) {
-    return null;
-  }
-
-  return '';
-}
-
-export function resolveWsUrl(options: {
-  envWsUrl?: string;
-  envApiUrl?: string;
-  locationProtocol?: string;
-  locationHost?: string;
-  locationHostname?: string;
-}): string | null {
-  const rawWs = (options.envWsUrl || '').trim();
-  if (rawWs) {
-    try {
-      const parsed = new URL(rawWs);
-      if (parsed.protocol === 'ws:' || parsed.protocol === 'wss:') {
-        if (!parsed.pathname || parsed.pathname === '/') {
-          parsed.pathname = '/ws';
-        }
-        return parsed.toString();
-      }
-    } catch {
-      // fall through to envApiUrl
-    }
-  }
-
-  const explicitApi = normalizeHttpOrigin(options.envApiUrl);
-  if (explicitApi) {
-    const parsed = new URL(explicitApi);
-    parsed.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
-    parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/ws`;
-    parsed.search = '';
-    parsed.hash = '';
-    return parsed.toString();
-  }
-
-  if (options.locationHostname && isStaticPagesHost(options.locationHostname)) {
-    return null;
-  }
-
-  if (!options.locationHost) return null;
-  const wsProto = options.locationProtocol === 'https:' ? 'wss:' : 'ws:';
-  return `${wsProto}//${options.locationHost}/ws`;
-}
-
-export function buildApiUrl(apiBaseUrl: string | null, endpointPath: string): string | null {
-  if (apiBaseUrl === null) return null;
-  const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
-  return `${apiBaseUrl}${cleanPath}`;
+export function buildLocalWsUrl(locationProtocol?: string, locationHost?: string): string | null {
+  if (!locationHost) return null;
+  const wsProto = locationProtocol === 'https:' ? 'wss:' : 'ws:';
+  return `${wsProto}//${locationHost}/ws`;
 }
 
 export function buildPairUrl(baseUrl: string, basePath: string, pairingCode?: string): string {
@@ -103,29 +45,25 @@ export function buildPairUrl(baseUrl: string, basePath: string, pairingCode?: st
   return `${fullBase}?pair=${encodeURIComponent(pairingCode)}`;
 }
 
-export function getRuntimeBackendConfig() {
-  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const envApiUrl = metaEnv?.VITE_API_URL;
-  const envWsUrl = metaEnv?.VITE_WS_URL;
-  const basePath = normalizeBasePath(metaEnv?.BASE_URL || '/aerodrop/');
+export function toPeerJsId(pairingCode: string): string {
+  return `${PEERJS_ID_PREFIX}${pairingCode.trim().toUpperCase()}`;
+}
 
+export function fromPeerJsId(peerJsId: string): string {
+  return peerJsId.replace(new RegExp(`^${PEERJS_ID_PREFIX}`, 'i'), '').toUpperCase();
+}
+
+export function getRuntimeNetworkConfig() {
+  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const basePath = normalizeBasePath(metaEnv?.BASE_URL || '/aerodrop/');
   const loc = typeof window !== 'undefined' ? window.location : undefined;
-  const apiBaseUrl = resolveApiBaseUrl({
-    envApiUrl,
-    hostname: loc?.hostname,
-  });
-  const wsUrl = resolveWsUrl({
-    envWsUrl,
-    envApiUrl,
-    locationProtocol: loc?.protocol,
-    locationHost: loc?.host,
-    locationHostname: loc?.hostname,
-  });
+  const hostname = loc?.hostname || '';
+  const initialMode = resolveInitialSignalingMode(hostname);
 
   return {
-    apiBaseUrl,
-    wsUrl,
     basePath,
-    isStaticWithoutBackend: wsUrl === null,
+    initialMode,
+    isStaticHost: initialMode === 'p2p-cloud',
+    localWsUrl: initialMode === 'local-ws' ? buildLocalWsUrl(loc?.protocol, loc?.host) : null,
   };
 }

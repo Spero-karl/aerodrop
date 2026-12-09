@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildApiUrl,
+  buildLocalWsUrl,
   buildPairUrl,
+  fromPeerJsId,
   isStaticPagesHost,
   normalizeBasePath,
-  resolveApiBaseUrl,
-  resolveWsUrl,
+  resolveInitialSignalingMode,
+  toPeerJsId,
 } from './backendConfig';
 
 test('normalizeBasePath normalizes leading and trailing slashes', () => {
@@ -17,72 +18,19 @@ test('normalizeBasePath normalizes leading and trailing slashes', () => {
   assert.equal(normalizeBasePath('/aerodrop/'), '/aerodrop/');
 });
 
-test('isStaticPagesHost detects static hosting domains', () => {
+test('isStaticPagesHost and resolveInitialSignalingMode choose p2p-cloud automatically on GitHub Pages', () => {
   assert.equal(isStaticPagesHost('spero-karl.github.io'), true);
   assert.equal(isStaticPagesHost('aerodrop.pages.dev'), true);
   assert.equal(isStaticPagesHost('localhost'), false);
   assert.equal(isStaticPagesHost('192.168.43.1'), false);
+
+  assert.equal(resolveInitialSignalingMode('spero-karl.github.io'), 'p2p-cloud');
+  assert.equal(resolveInitialSignalingMode('localhost'), 'local-ws');
 });
 
-test('resolveApiBaseUrl and resolveWsUrl handle local dev, GitHub Pages without backend, and remote HTTPS/WSS backend', () => {
-  // Local dev (same-origin Node server)
-  assert.equal(resolveApiBaseUrl({ hostname: 'localhost' }), '');
-  assert.equal(
-    resolveWsUrl({
-      locationProtocol: 'http:',
-      locationHost: 'localhost:3000',
-      locationHostname: 'localhost',
-    }),
-    'ws://localhost:3000/ws'
-  );
-
-  // GitHub Pages without remote backend configured
-  assert.equal(resolveApiBaseUrl({ hostname: 'spero-karl.github.io' }), null);
-  assert.equal(
-    resolveWsUrl({
-      locationProtocol: 'https:',
-      locationHost: 'spero-karl.github.io',
-      locationHostname: 'spero-karl.github.io',
-    }),
-    null
-  );
-
-  // GitHub Pages with VITE_API_URL configured (derives WSS automatically)
-  assert.equal(
-    resolveApiBaseUrl({
-      envApiUrl: 'https://aerodrop-backend.onrender.com/',
-      hostname: 'spero-karl.github.io',
-    }),
-    'https://aerodrop-backend.onrender.com'
-  );
-  assert.equal(
-    resolveWsUrl({
-      envApiUrl: 'https://aerodrop-backend.onrender.com/',
-      locationProtocol: 'https:',
-      locationHost: 'spero-karl.github.io',
-      locationHostname: 'spero-karl.github.io',
-    }),
-    'wss://aerodrop-backend.onrender.com/ws'
-  );
-
-  // Explicit VITE_WS_URL takes precedence
-  assert.equal(
-    resolveWsUrl({
-      envWsUrl: 'wss://ws.aerodrop.example.com',
-      envApiUrl: 'https://api.aerodrop.example.com',
-      locationHostname: 'spero-karl.github.io',
-    }),
-    'wss://ws.aerodrop.example.com/ws'
-  );
-});
-
-test('buildApiUrl and buildPairUrl preserve /aerodrop/ subpath cleanly', () => {
-  assert.equal(buildApiUrl(null, '/api/network-info'), null);
-  assert.equal(buildApiUrl('', '/api/network-info'), '/api/network-info');
-  assert.equal(
-    buildApiUrl('https://aerodrop-backend.onrender.com', '/api/android-project.zip'),
-    'https://aerodrop-backend.onrender.com/api/android-project.zip'
-  );
+test('buildLocalWsUrl and buildPairUrl preserve subpath cleanly', () => {
+  assert.equal(buildLocalWsUrl('http:', 'localhost:3000'), 'ws://localhost:3000/ws');
+  assert.equal(buildLocalWsUrl('https:', 'example.run.app'), 'wss://example.run.app/ws');
 
   assert.equal(
     buildPairUrl('https://spero-karl.github.io', '/aerodrop/', 'K7M92P'),
@@ -92,4 +40,9 @@ test('buildApiUrl and buildPairUrl preserve /aerodrop/ subpath cleanly', () => {
     buildPairUrl('http://192.168.43.1:3000', '/aerodrop/'),
     'http://192.168.43.1:3000/aerodrop/'
   );
+});
+
+test('toPeerJsId and fromPeerJsId map 6-char pairing codes cleanly', () => {
+  assert.equal(toPeerJsId('k7m92p'), 'aerodrop-K7M92P');
+  assert.equal(fromPeerJsId('aerodrop-K7M92P'), 'K7M92P');
 });

@@ -1,29 +1,7 @@
 import zlib from 'node:zlib';
+import { computeCrc32, type ZipEntryInput } from './zipCore';
 
-export interface ZipEntryInput {
-  path: string;
-  data: Uint8Array;
-}
-
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) {
-      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-export function computeCrc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
+export { computeCrc32, type ZipEntryInput };
 
 export function buildZipBuffer(entries: ZipEntryInput[]): Buffer {
   const localParts: Buffer[] = [];
@@ -43,11 +21,11 @@ export function buildZipBuffer(entries: ZipEntryInput[]): Buffer {
     // Local file header (30 bytes + filename)
     const localHeader = Buffer.alloc(30);
     localHeader.writeUInt32LE(0x04034b50, 0);
-    localHeader.writeUInt16LE(20, 4); // version needed
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0x0800, 6);
     localHeader.writeUInt16LE(method, 8);
-    localHeader.writeUInt16LE(0, 10); // mod time
-    localHeader.writeUInt16LE(0x5421, 12); // mod date
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0x5421, 12);
     localHeader.writeUInt32LE(crc, 14);
     localHeader.writeUInt32LE(payload.length, 18);
     localHeader.writeUInt32LE(rawData.length, 22);

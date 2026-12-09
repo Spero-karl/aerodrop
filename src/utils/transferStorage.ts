@@ -10,10 +10,10 @@ const MAX_STORED_BLOB_BYTES = 120 * 1024 * 1024; // Persist blobs <= 120 MB in I
 
 export function getOrCreatePeerId(): string {
   try {
-    const existing = localStorage.getItem(PEER_ID_KEY);
+    const existing = sessionStorage.getItem(PEER_ID_KEY);
     if (existing && existing.length >= 6) return existing;
     const generated = `ad_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
-    localStorage.setItem(PEER_ID_KEY, generated);
+    sessionStorage.setItem(PEER_ID_KEY, generated);
     return generated;
   } catch {
     return `ad_${Math.random().toString(36).slice(2, 10)}`;

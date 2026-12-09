@@ -8,7 +8,6 @@ import { ShareWorkspace } from './components/ShareWorkspace';
 import { TopBar } from './components/TopBar';
 import { useTransferEngine } from './hooks/useTransferEngine';
 import type { AppTab } from './types/transfer';
-import { buildApiUrl } from './utils/backendConfig';
 import { getSavedTheme, saveTheme } from './utils/transferStorage';
 
 export default function App() {
@@ -80,41 +79,34 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 md:pb-12 lg:px-8">
-        {(engine.backendStatus === 'unavailable' || engine.backendStatus === 'unconfigured') &&
-          engine.backendError && (
-            <div
-              role="alert"
-              className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100"
-            >
-              <div className="flex items-start gap-3">
-                <AlertTriangle
-                  className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="font-semibold">
-                    {engine.backendStatus === 'unconfigured'
-                      ? 'Mode statique (GitHub Pages) — Backend requis pour le jumelage'
-                      : 'Serveur backend AeroDrop indisponible'}
-                  </p>
-                  <p className="mt-0.5 text-xs text-amber-900/90 dark:text-amber-200/90">
-                    {engine.backendError}
-                  </p>
-                </div>
+        {engine.backendStatus === 'unavailable' && engine.backendError && (
+          <div
+            role="alert"
+            className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle
+                className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold">Signalisation P2P momentanément inaccessible</p>
+                <p className="mt-0.5 text-xs text-amber-900/90 dark:text-amber-200/90">
+                  {engine.backendError}
+                </p>
               </div>
-
-              {engine.backendStatus === 'unavailable' && (
-                <button
-                  type="button"
-                  onClick={engine.retryConnection}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3.5 py-2 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Réessayer</span>
-                </button>
-              )}
             </div>
-          )}
+
+            <button
+              type="button"
+              onClick={engine.retryConnection}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3.5 py-2 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Réessayer</span>
+            </button>
+          </div>
+        )}
 
         {activeTab === 'share' && (
           <ShareWorkspace
@@ -179,7 +171,6 @@ export default function App() {
             onDisconnectPeer={engine.disconnectPeer}
             pairBaseUrl={pairBaseUrl}
             basePath={engine.basePath}
-            androidZipUrl={buildApiUrl(engine.apiBaseUrl, '/api/android-project.zip')}
             onSwitchToShare={() => setActiveTab('share')}
           />
         )}

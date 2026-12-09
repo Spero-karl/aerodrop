@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Link2, Radio, Smartphone, Wifi } from 'lucide-react';
 import type { PeerInfo } from '../types/transfer';
+import { downloadAndroidProjectZip } from '../utils/androidProjectBundle';
 import { buildPairUrl } from '../utils/backendConfig';
 import { formatPairingCodeDisplay } from '../utils/transferProtocol';
 import { DeviceOSIcon, formatOSLabel } from './DeviceIcons';
@@ -18,7 +19,6 @@ interface HotspotViewProps {
   onDisconnectPeer: () => void;
   pairBaseUrl: string;
   basePath: string;
-  androidZipUrl: string | null;
   onSwitchToShare: () => void;
 }
 
@@ -33,13 +33,20 @@ export const HotspotView: React.FC<HotspotViewProps> = ({
   onDisconnectPeer,
   pairBaseUrl,
   basePath,
-  androidZipUrl,
   onSwitchToShare,
 }) => {
   const [role, setRole] = useState<'host' | 'join'>('host');
   const [joinCode, setJoinCode] = useState('');
+  const [zipDownloaded, setZipDownloaded] = useState(false);
 
   const pairUrl = buildPairUrl(pairBaseUrl, basePath, selfPeer?.pairingCode);
+
+  const handleDownloadAndroidZip = () => {
+    if (downloadAndroidProjectZip()) {
+      setZipDownloaded(true);
+      window.setTimeout(() => setZipDownloaded(false), 2500);
+    }
+  };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,24 +304,14 @@ export const HotspotView: React.FC<HotspotViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {androidZipUrl ? (
-            <a
-              href={androidZipUrl}
-              download="AeroDrop-Android-Studio.zip"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 whitespace-nowrap shrink-0"
-            >
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Projet Android (.zip)</span>
-            </a>
-          ) : (
-            <span
-              title="Nécessite le backend Node.js configuré via VITE_API_URL"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
-            >
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>ZIP Android (backend requis)</span>
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={handleDownloadAndroidZip}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200 whitespace-nowrap shrink-0"
+          >
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{zipDownloaded ? 'Archive générée !' : 'Projet Android (.zip)'}</span>
+          </button>
           <PWAInstallButton />
         </div>
       </section>
