@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: aerodrop-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: NODE_ENV=production node server.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.23.5
+      - key: CORS_ORIGINS
+        value: https://spero-karl.github.io

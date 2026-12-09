@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, FolderPlus, Laptop, RefreshCw, Wifi } from 'lucide-react';
 import type { NetworkInfo, PeerInfo } from '../types/transfer';
+import { buildPairUrl } from '../utils/backendConfig';
 import { QRCodeCard } from './QRCodeCard';
 
 interface PcConnectViewProps {
@@ -10,6 +11,7 @@ interface PcConnectViewProps {
   onRefreshNetwork: () => Promise<void>;
   onPickFiles: () => void;
   pairBaseUrl: string;
+  basePath: string;
 }
 
 export const PcConnectView: React.FC<PcConnectViewProps> = ({
@@ -19,12 +21,12 @@ export const PcConnectView: React.FC<PcConnectViewProps> = ({
   onRefreshNetwork,
   onPickFiles,
   pairBaseUrl,
+  basePath,
 }) => {
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const pairingSuffix = selfPeer ? `/?pair=${selfPeer.pairingCode}` : '';
-  const primaryUrl = `${pairBaseUrl}${pairingSuffix}`;
+  const primaryUrl = buildPairUrl(pairBaseUrl, basePath, selfPeer?.pairingCode);
 
   const handleCopy = async (url: string) => {
     try {
@@ -108,7 +110,7 @@ export const PcConnectView: React.FC<PcConnectViewProps> = ({
 
             <div className="mt-4 space-y-3">
               {networkInfo?.lanUrls.map((entry) => {
-                const fullUrl = `${entry.url}${pairingSuffix}`;
+                const fullUrl = buildPairUrl(entry.url, basePath, selfPeer?.pairingCode);
                 const isCopied = copiedUrl === fullUrl;
                 return (
                   <div

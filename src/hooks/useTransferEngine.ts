@@ -28,6 +28,11 @@ import {
   saveTransferHistory,
   storeReceivedBlob,
 } from '../utils/transferStorage';
+import {
+  buildApiUrl,
+  getRuntimeBackendConfig,
+  type BackendStatus,
+} from '../utils/backendConfig';
 
 interface IncomingTransferState {
   id: string;
@@ -58,6 +63,17 @@ export function useTransferEngine() {
   );
   const peerIdRef = useRef<string>(getOrCreatePeerId());
 
+  const backendConfigRef = useRef(getRuntimeBackendConfig());
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>(() =>
+    backendConfigRef.current.isStaticWithoutBackend ? 'unconfigured' : 'connecting'
+  );
+  const [backendError, setBackendError] = useState<string | null>(() =>
+    backendConfigRef.current.isStaticWithoutBackend
+      ? "Le serveur de signalisation Node.js/WebSocket n'est pas configuré pour cet hébergement statique (GitHub Pages). Déployez le backend et renseignez VITE_API_URL / VITE_WS_URL."
+      : null
+  );
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+
   const [deviceName, setDeviceNameState] = useState<string>(() =>
     getSavedDeviceName(deviceProfileRef.current.label)
   );
@@ -86,6 +102,7 @@ export function useTransferEngine() {
   const pendingUrlPairRef = useRef<string | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const unmountedRef = useRef(false);
+  const hasEverConnectedWsRef = useRef(false);
 
   useEffect(() => {
     linkedPeerRef.current = linkedPeer;
@@ -193,20 +210,33 @@ export function useTransferEngine() {
   }, []);
 
   const fetchNetworkInfo = useCallback(async () => {
+    const endpoint = buildApiUrl(backendConfigRef.current.apiBaseUrl, '/api/network-info');
+    if (!endpoint) {
+      setNetworkInfo(null);
+      return;
+    }
     try {
-      const res = await fetch('/api/network-info');
+      const res = await fetch(endpoint);
       if (res.ok) {
         const data = (await res.json()) as NetworkInfo;
         setNetworkInfo(data);
+      } else {
+        setBackendStatus((prev) => (prev === 'online' ? prev : 'unavailable'));
+        setBackendError(
+          `Le backend AeroDrop a répondu avec l'erreur HTTP ${res.status}. Vérifiez que le serveur Node.js est démarré.`
+        );
       }
     } catch {
-      // ignore offline error
+      setBackendStatus((prev) => (prev === 'online' ? prev : 'unavailable'));
+      setBackendError(
+        'Impossible de joindre le serveur backend AeroDrop. Vérifiez votre connexion ou l’URL du serveur.'
+      );
     }
   }, []);
 
   useEffect(() => {
     void fetchNetworkInfo();
-  }, [fetchNetworkInfo]);
+  }, [fetchNetworkInfo, reconnectAttempt]);
 
   const appendHistory = useCallback((entry: TransferHistoryEntry) => {
     setHistory((prev) => {
@@ -440,16 +470,39 @@ export function useTransferEngine() {
   // Establish WebSocket signaling & binary transport link
   useEffect(() => {
     unmountedRef.current = false;
+    const { wsUrl } = backendConfigRef.current;
+
+    if (!wsUrl) {
+      setWsConnected(false);
+      setBackendStatus('unconfigured');
+      setBackendError(
+        "Le serveur de signalisation Node.js/WebSocket n'est pas configuré pour cet hébergement statique (GitHub Pages). Déployez le backend et renseignez VITE_API_URL / VITE_WS_URL."
+      );
+      return;
+    }
 
     const connect = () => {
       if (unmountedRef.current) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      setBackendStatus((prev) => (prev === 'online' ? 'online' : 'connecting'));
+
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        setWsConnected(false);
+        setBackendStatus('unavailable');
+        setBackendError('Adresse WebSocket du backend invalide ou bloquée par le navigateur.');
+        return;
+      }
+
       ws.binaryType = 'arraybuffer';
       wsRef.current = ws;
 
       ws.onopen = () => {
+        hasEverConnectedWsRef.current = true;
         setWsConnected(true);
+        setBackendStatus('online');
+        setBackendError(null);
         ws.send(
           JSON.stringify({
             type: 'peer:register',
@@ -683,10 +736,24 @@ export function useTransferEngine() {
         }
       };
 
+      ws.onerror = () => {
+        setWsConnected(false);
+        setBackendStatus('unavailable');
+        setBackendError(
+          'Connexion temps réel indisponible : le serveur backend AeroDrop est inaccessible ou en cours de réveil.'
+        );
+      };
+
       ws.onclose = () => {
         setWsConnected(false);
+        if (!hasEverConnectedWsRef.current) {
+          setBackendStatus('unavailable');
+          setBackendError(
+            'Connexion temps réel indisponible : impossible de joindre le serveur WebSocket AeroDrop.'
+          );
+        }
         if (!unmountedRef.current) {
-          reconnectTimerRef.current = window.setTimeout(connect, 1500);
+          reconnectTimerRef.current = window.setTimeout(connect, 2500);
         }
       };
     };
@@ -706,6 +773,7 @@ export function useTransferEngine() {
     createWebRTCPeerConnection,
     finalizeIncomingTransfer,
     handleIncomingBinaryFrame,
+    reconnectAttempt,
   ]);
 
   const updateDeviceName = useCallback((nextName: string) => {
@@ -1138,11 +1206,24 @@ export function useTransferEngine() {
     );
   }, []);
 
+  const retryConnection = useCallback(() => {
+    setBackendError(null);
+    setBackendStatus(
+      backendConfigRef.current.isStaticWithoutBackend ? 'unconfigured' : 'connecting'
+    );
+    setReconnectAttempt((prev) => prev + 1);
+  }, []);
+
   return {
     deviceName,
     updateDeviceName,
     deviceProfile: deviceProfileRef.current,
     wsConnected,
+    backendStatus,
+    backendError,
+    retryConnection,
+    apiBaseUrl: backendConfigRef.current.apiBaseUrl,
+    basePath: backendConfigRef.current.basePath,
     selfPeer,
     nearbyPeers,
     linkedPeer,

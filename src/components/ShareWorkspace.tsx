@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PeerInfo, TransferItem } from '../types/transfer';
+import { buildPairUrl } from '../utils/backendConfig';
 import {
   formatBytes,
   formatDurationHms,
@@ -62,6 +63,7 @@ interface ShareWorkspaceProps {
   onResumeAll: () => void;
   onStopAll: () => void;
   pairBaseUrl: string;
+  basePath: string;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onOpenPcTab: () => void;
@@ -100,6 +102,7 @@ export const ShareWorkspace: React.FC<ShareWorkspaceProps> = ({
   onResumeAll,
   onStopAll,
   pairBaseUrl,
+  basePath,
   theme,
   onToggleTheme,
   onOpenPcTab,
@@ -114,7 +117,7 @@ export const ShareWorkspace: React.FC<ShareWorkspaceProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  const pairUrl = selfPeer ? `${pairBaseUrl}/?pair=${selfPeer.pairingCode}` : pairBaseUrl;
+  const pairUrl = buildPairUrl(pairBaseUrl, basePath, selfPeer?.pairingCode);
 
   const queuedCount = useMemo(
     () => transfers.filter((t) => t.status === 'queued').length,
